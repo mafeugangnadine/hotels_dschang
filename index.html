@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"/>
+  <title>Hotels Dschang</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    html,body,#map { height:100%; margin:0; padding:0; }
+    #map { position:fixed; top:0; bottom:0; right:0; left:0; }
+    .legend { background:white; padding:10px; line-height:1.4; }
+    .hotel-list { max-height:200px; overflow:auto; margin-top:8px; }
+    .btn-dir { display:inline-block; margin-top:6px; padding:6px 8px; background:#2a7ae2; color:#fff; text-decoration:none; border-radius:4px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+  // Données EXACTES extraites du document Word (noms tels que fournis)
+  const hotels = [
+    { id: 1, name: "Hôtel Saint Louis", stars: 2, lat: 5.443028, lon: 10.053639, gm: "https://maps.app.goo.gl/j7rfcgGPqzKGxgrs7?g_st=awb" },
+    { id: 2, name: "Constellation Hôtel", stars: 1, lat: 5.443195, lon: 10.054889, gm: "https://maps.app.goo.gl/YQjnDs7cCHbjA22fA?g_st=awb" },
+    { id: 3, name: "Mbouoh Hôtel", stars: 3, lat: 5.444027, lon: 10.055222, gm: "https://maps.app.goo.gl/on8jRY9AUBhQ6Twy5?g_st=awb" },
+    { id: 4, name: "Emeraude Hôtel", stars: 2, lat: 5.445472, lon: 10.053917, gm: "https://maps.app.goo.gl/88ai7vHh26VDZHDt5?g_st=awb" },
+    { id: 5, name: "Hôtel de Malte", stars: 3, lat: 5.451861, lon: 10.062500, gm: "https://maps.app.goo.gl/n5R1CpTQjd5zsgxc7?g_st=awb" },
+    { id: 6, name: "Hôtel place la météo", stars: 2, lat: 5.452361, lon: 10.063278, gm: "https://maps.app.goo.gl/cXkvWdgwmCV6fJ6J8?g_st=awb" },
+    { id: 7, name: "Hôtel Nogo", stars: 3, lat: 5.462083, lon: 10.074056, gm: "https://maps.app.goo.gl/W22qHUkeTPsHXmmY8?g_st=awb" },
+    { id: 8, name: "Hôtel Adys", stars: 3, lat: 5.412083, lon: 10.073962, gm: "https://maps.app.goo.gl/DLmjPsT8Bt1Mi6nXA?g_st=awb" }
+  ];
+
+  // Couleurs par catégorie d'étoiles
+  const colorByStars = { 1: "#FF8C00", 2: "#1E90FF", 3: "#FFD700" };
+
+  // Créer la carte (centrée sur Dschang approximativement en moyenne des points)
+  const map = L.map('map', { zoomControl: true }).setView([5.445, 10.06], 13);
+
+  // Fond de carte équivalent Google (CartoDB Voyager / OSM) - gratuit et similaire visuellement
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap contributors & CartoDB',
+    maxZoom: 19
+  }).addTo(map);
+
+  // Groupes pour filtres
+  const groups = {
+    1: L.layerGroup().addTo(map),
+    2: L.layerGroup().addTo(map),
+    3: L.layerGroup().addTo(map)
+  };
+
+  // Marqueurs numérotés (SVG)
+  function createIcon(number, color) {
+    const svg = encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="32" height="42">
+        <path d="M16,1 C23,1 30,8 30,15 C30,25 16,41 16,41 C16,41 2,25 2,15 C2,8 9,1 16,1 Z" fill="${color}" stroke="#444" stroke-width="1"/>
+        <text x="50%" y="55%" font-size="14" font-family="Arial" font-weight="bold" fill="#000" text-anchor="middle">${number}</text>
+      </svg>`);
+    return L.icon({
+      iconUrl: 'data:image/svg+xml;charset=utf-8,' + svg,
+      iconSize: [32,42],
+      iconAnchor: [16,42],
+      popupAnchor: [0,-40]
+    });
+  }
+
+  // Ajouter marqueurs et popups
+  hotels.forEach(h => {
+    const icon = createIcon(h.id, colorByStars[h.stars] || "#666");
+    const marker = L.marker([h.lat, h.lon], { icon: icon }).addTo(groups[h.stars]);
+
+    // URL d'itinéraire Google Maps (ouvre directement; évite iframe)
+    const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${h.lat},${h.lon}&travelmode=driving`;
+
+    const popupHtml = `
+      <div style="min-width:200px">
+        <strong>${h.id}. ${h.name}</strong><br/>
+        Étoiles: ${h.stars} <br/>
+        GPS: ${h.lat.toFixed(6)}, ${h.lon.toFixed(6)} <br/>
+        <a class="btn-dir" href="${dirUrl}" target="_blank" rel="noopener">Itinéraire Google Maps</a>
+      </div>`;
+
+    marker.bindPopup(popupHtml);
+
+    // clic sur la liste laterale fera ouvrir le popup (création d'élément liste plus bas)
+    marker._hotelId = h.id;
+  });
+
+  // Légende + filtres + liste latérale
+  const legend = L.control({ position: "topright" });
+  legend.onAdd = function () {
+    const div = L.DomUtil.create('div', 'legend');
+    div.innerHTML = '<strong>Hôtels (numéro → nom)</strong><div class="hotel-list">';
+    hotels.forEach(h => {
+      div.innerHTML += `<div style="margin-bottom:6px">
+        <span style="display:inline-block;width:12px;height:12px;background:${colorByStars[h.stars]};margin-right:6px;border:1px solid #333"></span>
+        <a href="#" data-id="${h.id}" class="hotel-link">${h.id}. ${h.name}</a>
+      </div>`;
+    });
+    div.innerHTML += '</div><div style="margin-top:8px"><strong>Filtres</strong><br/>';
+    div.innerHTML += `<label><input type="checkbox" id="f1" checked> 1 étoile</label><br/>`;
+    div.innerHTML += `<label><input type="checkbox" id="f2" checked> 2 étoiles</label><br/>`;
+    div.innerHTML += `<label><input type="checkbox" id="f3" checked> 3 étoiles</label></div>`;
+    return div;
+  };
+  legend.addTo(map);
+
+  // Gérer les clics sur la liste via delegation
+  map.on('popupopen', function(){});
+  document.addEventListener('click', function(e){
+    if(e.target && e.target.classList.contains('hotel-link')) {
+      e.preventDefault();
+      const id = parseInt(e.target.getAttribute('data-id'),10);
+      const h = hotels.find(x=>x.id===id);
+      if(h) {
+        map.setView([h.lat, h.lon], 17, { animate:true });
+        // ouvrir popup du marqueur correspondant
+        // on cherche le marqueur dans les groupes
+        Object.values(groups).forEach(g => {
+          g.eachLayer(layer => {
+            if(layer._hotelId === id) layer.openPopup();
+          });
+        });
+      }
+    }
+  });
+
+  // Filtres
+  function setGroupVisible(star, visible) {
+    if(visible) map.addLayer(groups[star]); else map.removeLayer(groups[star]);
+  }
+  document.addEventListener('change', function(e){
+    if(e.target && e.target.id){
+      if(e.target.id === 'f1') setGroupVisible(1, e.target.checked);
+      if(e.target.id === 'f2') setGroupVisible(2, e.target.checked);
+      if(e.target.id === 'f3') setGroupVisible(3, e.target.checked);
+    }
+  });
+
+  // Astuce: si Google bloque par politique CORS lorsqu'on ouvre maps.app.goo.gl, on utilise l'URL dir standard (ci‑dessous) qui fonctionne universellement.
+  // Exemple: https://www.google.com/maps/dir/?api=1&destination=LAT,LON
+
+  // Centrer la carte sur la moyenne des points (ajustement automatique)
+  const latLngs = hotels.map(h => [h.lat, h.lon]);
+  const bounds = L.latLngBounds(latLngs);
+  map.fitBounds(bounds.pad(0.2));
+
+  </script>
+</body>
+</html>
